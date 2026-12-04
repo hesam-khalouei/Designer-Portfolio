@@ -1,19 +1,37 @@
-﻿import type { AppDependencies } from '../app/bootstrap/createAppDependencies';
+import { useState } from 'react';
+import type { AppDependencies } from '../app/bootstrap/createAppDependencies';
 import { useLanguage } from '../app/providers/LanguageProvider';
 import { useTheme } from '../app/providers/ThemeProvider';
 import { text, type Lang } from '../domain/localization/LocalizedText';
 import { ui } from '../locales';
+import { AdminDashboard } from './content/AdminDashboard';
 import { AdminProjectList } from './content/AdminProjectList';
-import { AdminLegacyProjectImporter } from './content/AdminLegacyProjectImporter';
+import { AdminProjectEditor } from './content/AdminProjectEditor';
+import { AdminHomepageHeroEditor } from './content/AdminHomepageHeroEditor';
 import './styles/admin-tokens.css';
 import './styles/admin.css';
 
+type AdminSection = 'dashboard' | 'projects' | 'homepage-hero';
+
 export default function AdminApp({
   projectDrafts,
-}: Pick<AppDependencies, 'projectDrafts'>) {
+  getPortfolioContent,
+  homepageHero,
+}: Pick<AppDependencies, 'projectDrafts' | 'getPortfolioContent' | 'homepageHero'>) {
   const { lang, setLang } = useLanguage();
   const { theme, setTheme } = useTheme();
+  const [activeSection, setActiveSection] =
+    useState<AdminSection>('dashboard');
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+
   const nextTheme = theme === 'light' ? 'dark' : 'light';
+
+  const labels = {
+    dashboard: lang === 'fa' ? 'داشبورد' : lang === 'ar' ? 'لوحة التحكم' : 'Dashboard',
+    projects: lang === 'fa' ? 'مدیریت پروژه‌ها' : lang === 'ar' ? 'إدارة المشاريع' : 'Project Management',
+    homepage: lang === 'fa' ? 'محتوای صفحه اصلی' : lang === 'ar' ? 'محتوى الصفحة الرئيسية' : 'Homepage Content',
+    hero: lang === 'fa' ? 'بخش معرفی (Hero)' : lang === 'ar' ? 'القسم الرئيسي' : 'Hero Section',
+  };
 
   return (
     <div className="admin-app">
@@ -23,12 +41,45 @@ export default function AdminApp({
             Portfolio
             <span>Administration</span>
           </div>
+
+          <nav aria-label="Admin navigation">
+            <button
+              type="button"
+              className="admin-nav-link"
+              aria-current={activeSection === 'dashboard' ? 'page' : undefined}
+              onClick={() => { setEditingProjectId(null); setActiveSection('dashboard'); }}
+            >
+              <span className="admin-nav-icon" aria-hidden="true">⌂</span>
+              {labels.dashboard}
+            </button>
+            <button
+              type="button"
+              className="admin-nav-link"
+              aria-current={activeSection === 'projects' ? 'page' : undefined}
+              onClick={() => { setEditingProjectId(null); setActiveSection('projects'); }}
+            >
+              <span className="admin-nav-icon" aria-hidden="true">▦</span>
+              {labels.projects}
+            </button>
+            <div className="admin-nav-group">
+              <div className="admin-nav-group-title">{labels.homepage}</div>
+              <button
+                type="button"
+                className="admin-nav-link"
+                aria-current={activeSection === 'homepage-hero' ? 'page' : undefined}
+                onClick={() => { setEditingProjectId(null); setActiveSection('homepage-hero'); }}
+              >
+                <span className="admin-nav-icon" aria-hidden="true">✦</span>
+                {labels.hero}
+              </button>
+            </div>
+          </nav>
         </aside>
 
         <div className="admin-main">
           <header className="admin-header">
             <div className="admin-header-title">
-              {text(ui.adminTitle, lang)}
+              {editingProjectId ? (lang === 'fa' ? 'ویرایش پروژه' : lang === 'ar' ? 'تعديل المشروع' : 'Edit project') : activeSection === 'dashboard' ? labels.dashboard : activeSection === 'homepage-hero' ? labels.hero : labels.projects}
             </div>
 
             <div className="admin-header-actions">
@@ -59,20 +110,46 @@ export default function AdminApp({
           </header>
 
           <main className="admin-content">
-            <section
-              className="admin-page-heading"
-              aria-labelledby="admin-title"
-            >
-              <h1 id="admin-title">{text(ui.adminTitle, lang)}</h1>
-              <p>{text(ui.adminDescription, lang)}</p>
-            </section>
+            {activeSection === 'dashboard' && (
+              <AdminDashboard projectDrafts={projectDrafts} locale={lang} />
+            )}
 
-            <AdminLegacyProjectImporter
-              projectDrafts={projectDrafts}
-              locale={lang}
-            />
+            {activeSection === 'projects' && editingProjectId && (
+              <AdminProjectEditor
+                key={editingProjectId}
+                projectId={editingProjectId}
+                projectDrafts={projectDrafts}
+                getPortfolioContent={getPortfolioContent}
+                locale={lang}
+                onBack={() => setEditingProjectId(null)}
+              />
+            )}
 
-            <AdminProjectList projectDrafts={projectDrafts} locale={lang} />
+            {activeSection === 'homepage-hero' && (
+              <AdminHomepageHeroEditor
+                key={`homepage-hero-${lang}`}
+                homepageHero={homepageHero}
+                locale={lang}
+              />
+            )}
+
+            {activeSection === 'projects' && !editingProjectId && (
+              <>
+                <section
+                  className="admin-page-heading"
+                  aria-labelledby="admin-title"
+                >
+                  <h1 id="admin-title">{labels.projects}</h1>
+                  <p>{text(ui.adminDescription, lang)}</p>
+                </section>
+
+                <AdminProjectList
+                  projectDrafts={projectDrafts}
+                  locale={lang}
+                  onEdit={setEditingProjectId}
+                />
+              </>
+            )}
 
             <p className="admin-back-link">
               <a className="admin-control" href="#/">

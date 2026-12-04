@@ -2230,3 +2230,37 @@ h2 {
 .root-error-content button:hover {
   opacity: 0.88;
 }
+
+/* Safe Markdown content in project case studies */
+.case-rich-content > * + * {
+  margin-top: 14px;
+}
+
+.case-rich-content p,
+.case-rich-content li {
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--color-text-secondary);
+}
+
+.case-rich-content h3,
+.case-rich-content h4,
+.case-rich-content h5 {
+  margin: 20px 0 8px;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+.case-rich-content h3 { font-size: 20px; }
+.case-rich-content h4 { font-size: 17px; }
+.case-rich-content h5 { font-size: 15px; }
+
+.case-rich-content ul {
+  padding-inline-start: 22px;
+  list-style: disc;
+}
+
+.case-rich-content a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

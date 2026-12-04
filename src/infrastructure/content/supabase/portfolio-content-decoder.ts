@@ -185,6 +185,19 @@ function deviceType(value: unknown, path: string): DeviceType {
   return value as DeviceType;
 }
 
+function resolveCaseSection(key: string): string | undefined {
+  if (CASE_SECTIONS.includes(key as (typeof CASE_SECTIONS)[number])) {
+    return key;
+  }
+
+  if (/^(0|[1-9]\d*)$/.test(key)) {
+    const index = Number(key);
+    return Number.isSafeInteger(index) ? CASE_SECTIONS[index] : undefined;
+  }
+
+  return undefined;
+}
+
 function localizedObjectMap(
   value: unknown,
   path: string,
@@ -192,10 +205,14 @@ function localizedObjectMap(
   const source = object(value, path);
   const result: Record<string, string> = {};
   for (const [key, item] of Object.entries(source)) {
-    if (!CASE_SECTIONS.includes(key as (typeof CASE_SECTIONS)[number])) {
+    const section = resolveCaseSection(key);
+    if (!section) {
       fail("INVALID_SECTION", `${path} contains unknown section "${key}".`);
     }
-    result[key] = requiredString(item, `${path}.${key}`);
+    if (Object.hasOwn(result, section)) {
+      fail("INVALID_SECTION", `${path} contains duplicate section "${section}".`);
+    }
+    result[section] = requiredString(item, `${path}.${key}`);
   }
   return result;
 }
@@ -208,8 +225,12 @@ function sharedMediaMap(
   const result: Record<string, ProjectVisual> = {};
 
   for (const [key, item] of Object.entries(source)) {
-    if (!CASE_SECTIONS.includes(key as (typeof CASE_SECTIONS)[number])) {
+    const section = resolveCaseSection(key);
+    if (!section) {
       fail("INVALID_SECTION", `${path} contains unknown section "${key}".`);
+    }
+    if (Object.hasOwn(result, section)) {
+      fail("INVALID_SECTION", `${path} contains duplicate section "${section}".`);
     }
 
     const visual = object(item, `${path}.${key}`);
@@ -225,7 +246,7 @@ function sharedMediaMap(
     if (visual.device !== undefined) {
       mapped.device = deviceType(visual.device, `${path}.${key}.device`);
     }
-    result[key] = mapped;
+    result[section] = mapped;
   }
 
   return result;
@@ -262,9 +283,12 @@ function mapProjectCaseStudy(group: EntityGroup): {
     const contentValues = localizedContent.map((item) => item[section]);
     if (contentValues.some((value) => value !== undefined)) {
       if (contentValues.some((value) => value === undefined)) {
+        const missingLocales = LOCALIZED_LOCALES.filter(
+          (_, index) => contentValues[index] === undefined,
+        );
         fail(
           "INVALID_PAYLOAD",
-          `Case Study content "${section}" must exist in all three locales.`,
+          `Case Study content "${section}" is missing in locale(s): ${missingLocales.join(", ")}.`,
           { entityKey: group.key },
         );
       }
@@ -591,4 +615,13 @@ export function decodePortfolioContent(
     services: (groups.get("service") ?? []).map(mapService),
     certifications: (groups.get("certification") ?? []).map(mapCertification),
   };
+}
+
+
+export function decodePortfolioProjects(
+  rows: readonly unknown[],
+): Project[] {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const groups = groupRows(rows);
+  return (groups.get("project") ?? []).map(mapProject);
 }

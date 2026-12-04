@@ -9,6 +9,7 @@ import type {
   ProjectDraftSharedData,
   ProjectDraftLocalizedData,
   SaveProjectDraftInput,
+  SaveTranslatedProjectDraftsInput,
 } from "../../domain/content/entities/ProjectDraft";
 import type { DeviceType } from "../../domain/content/entities/PortfolioContent";
 import { mapProjectDraftPersistenceError } from "./supabase-project-draft-errors";
@@ -17,6 +18,7 @@ type EntityRow = {
   id: string;
   entity_key: string;
   sort_order: number;
+  archived_at: string | null;
 };
 
 type UnitRow = {
@@ -24,6 +26,7 @@ type UnitRow = {
   entity_id: string;
   locale_code: ProjectDraftLocale;
   draft_revision_id: string | null;
+  published_revision_id: string | null;
 };
 
 type RevisionRow = {
@@ -31,6 +34,7 @@ type RevisionRow = {
   publication_unit_id: string;
   revision_number: number;
   payload: unknown;
+  created_at: string;
 };
 
 type ProjectState = {
@@ -133,8 +137,17 @@ function revisionForUnit(
   unit: UnitRow | undefined,
   revisions: RevisionRow[],
 ): RevisionRow | undefined {
-  if (!unit?.draft_revision_id) return undefined;
-  return revisions.find((revision) => revision.id === unit.draft_revision_id);
+  if (!unit) return undefined;
+
+  const draftRevision = unit.draft_revision_id
+    ? revisions.find((revision) => revision.id === unit.draft_revision_id)
+    : undefined;
+
+  if (draftRevision) return draftRevision;
+
+  return unit.published_revision_id
+    ? revisions.find((revision) => revision.id === unit.published_revision_id)
+    : undefined;
 }
 
 export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
@@ -159,7 +172,7 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
     try {
       const entityResult = await client
         .from("content_entities")
-        .select("id,entity_key,sort_order")
+        .select("id,entity_key,sort_order,archived_at")
         .eq("entity_type", "project")
         .eq("entity_key", projectId)
         .maybeSingle();
@@ -171,16 +184,17 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
 
       const unitsResult = await client
         .from("publication_units")
-        .select("id,entity_id,locale_code,draft_revision_id")
+        .select("id,entity_id,locale_code,draft_revision_id,published_revision_id")
         .eq("entity_id", entity.id)
         .in("locale_code", locale === "und" ? ["und"] : ["und", locale]);
 
       if (unitsResult.error) throw unitsResult.error;
 
       const units = (unitsResult.data ?? []) as UnitRow[];
-      const revisionIds = units
-        .map((unit) => unit.draft_revision_id)
-        .filter((id): id is string => typeof id === "string");
+      const revisionIds = [...new Set(units.flatMap((unit) => [
+        unit.draft_revision_id,
+        unit.published_revision_id,
+      ]).filter((id): id is string => typeof id === "string"))];
 
       const revisions: RevisionRow[] = [];
 
@@ -188,7 +202,7 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
         const batchRevisions = await fetchAllRows<RevisionRow>(
           client
             .from("content_revisions")
-            .select("id,publication_unit_id,revision_number,payload")
+            .select("id,publication_unit_id,revision_number,payload,created_at")
             .in("id", ids),
         );
         revisions.push(...batchRevisions);
@@ -211,6 +225,12 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
 
     const sharedRevision = revisionForUnit(sharedUnit, state.revisions);
     const localeRevision = revisionForUnit(localeUnit, state.revisions);
+    const sharedDraftRevision = sharedUnit?.draft_revision_id
+      ? state.revisions.find((revision) => revision.id === sharedUnit.draft_revision_id)
+      : undefined;
+    const localeDraftRevision = localeUnit?.draft_revision_id
+      ? state.revisions.find((revision) => revision.id === localeUnit.draft_revision_id)
+      : undefined;
     const shared = parseSharedPayload(
       sharedRevision?.payload,
       state.entity.entity_key,
@@ -219,8 +239,8 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
     return {
       projectId: state.entity.entity_key,
       locale,
-      revision: localeRevision?.revision_number ?? null,
-      sharedRevision: sharedRevision?.revision_number ?? null,
+      revision: localeDraftRevision?.revision_number ?? null,
+      sharedRevision: sharedDraftRevision?.revision_number ?? null,
       sortOrder: state.entity.sort_order,
       shared,
       localized: locale === "und"
@@ -238,7 +258,7 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
       const entities = await fetchAllRows<EntityRow>(
         client
           .from("content_entities")
-          .select("id,entity_key,sort_order")
+          .select("id,entity_key,sort_order,archived_at")
           .eq("entity_type", "project")
           .order("sort_order", { ascending: true })
           .order("entity_key", { ascending: true }),
@@ -251,15 +271,16 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
         const batchUnits = await fetchAllRows<UnitRow>(
           client
             .from("publication_units")
-            .select("id,entity_id,locale_code,draft_revision_id")
+            .select("id,entity_id,locale_code,draft_revision_id,published_revision_id")
             .in("entity_id", entityIds)
-            .in("locale_code", locale === "und" ? ["und"] : ["und", locale]),
+            .in("locale_code", ["und", "en", "fa", "ar"]),
         );
         projectUnits.push(...batchUnits);
       }
-      const revisionIds = projectUnits
-        .map((unit) => unit.draft_revision_id)
-        .filter((id): id is string => typeof id === "string");
+      const revisionIds = [...new Set(projectUnits.flatMap((unit) => [
+        unit.draft_revision_id,
+        unit.published_revision_id,
+      ]).filter((id): id is string => typeof id === "string"))];
 
       const revisions: RevisionRow[] = [];
 
@@ -267,36 +288,77 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
         const batchRevisions = await fetchAllRows<RevisionRow>(
           client
             .from("content_revisions")
-            .select("id,publication_unit_id,revision_number,payload")
+            .select("id,publication_unit_id,revision_number,payload,created_at")
             .in("id", ids),
         );
         revisions.push(...batchRevisions);
       }
 
-      return entities.map((entity) => {
-        const entityUnits = projectUnits.filter((unit) => unit.entity_id === entity.id);
-        const sharedUnit = entityUnits.find((unit) => unit.locale_code === "und");
-        const localeUnit = locale === "und"
-          ? sharedUnit
-          : entityUnits.find((unit) => unit.locale_code === locale);
+      return entities
+        .filter((entity) => entity.archived_at === null)
+        .map((entity) => {
+          const entityUnits = projectUnits.filter((unit) => unit.entity_id === entity.id);
+          const sharedUnit = entityUnits.find((unit) => unit.locale_code === "und");
+          const localeUnit = locale === "und"
+            ? sharedUnit
+            : entityUnits.find((unit) => unit.locale_code === locale);
 
-        const sharedRevision = revisionForUnit(sharedUnit, revisions);
-        const localeRevision = revisionForUnit(localeUnit, revisions);
-        const shared = parseSharedPayload(
-          sharedRevision?.payload,
-          entity.entity_key,
-        );
+          const sharedRevision = revisionForUnit(sharedUnit, revisions);
+          const localeRevision = revisionForUnit(localeUnit, revisions);
+          const sharedDraftRevision = sharedUnit?.draft_revision_id
+            ? revisions.find((revision) => revision.id === sharedUnit.draft_revision_id)
+            : undefined;
+          const localeDraftRevision = localeUnit?.draft_revision_id
+            ? revisions.find((revision) => revision.id === localeUnit.draft_revision_id)
+            : undefined;
+          const shared = parseSharedPayload(
+            sharedRevision?.payload,
+            entity.entity_key,
+          );
+          const localized = parseLocalizedPayload(localeRevision?.payload);
+          const publishedLocales = entityUnits
+            .filter((unit) =>
+              unit.locale_code !== "und" && unit.published_revision_id !== null,
+            )
+            .map((unit) => unit.locale_code as "en" | "fa" | "ar");
+          const draftRevisionIds = entityUnits
+            .map((unit) => unit.draft_revision_id)
+            .filter((id): id is string => typeof id === "string");
+          const latestEdit = revisions
+            .filter((revision) => draftRevisionIds.includes(revision.id))
+            .map((revision) => revision.created_at)
+            .filter((value) => typeof value === "string")
+            .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 
-        return {
-          projectId: entity.entity_key,
-          name: shared.name,
-          device: shared.device,
-          sortOrder: entity.sort_order,
-          revision: localeRevision?.revision_number ?? null,
-          sharedRevision: sharedRevision?.revision_number ?? null,
-          hasDraft: localeRevision !== undefined,
-        };
-      });
+          const completedFields = [
+            shared.name.trim().length > 0,
+            Boolean(shared.image?.trim()),
+            Boolean(localized.category?.trim()),
+            Boolean(localized.sector?.trim()),
+            Boolean(localized.imageAlt?.trim()),
+            ...Array.from({ length: 8 }, (_, index) =>
+              Boolean(localized.caseContent?.[index]?.trim()),
+            ),
+          ];
+          const completionPercentage = Math.round(
+            completedFields.filter(Boolean).length / completedFields.length * 100,
+          );
+
+          return {
+            projectId: entity.entity_key,
+            name: shared.name,
+            device: shared.device,
+            sortOrder: entity.sort_order,
+            revision: localeDraftRevision?.revision_number ?? null,
+            sharedRevision: sharedDraftRevision?.revision_number ?? null,
+            hasDraft: Boolean(localeUnit?.draft_revision_id),
+            category: localized.category?.trim() || null,
+            isPublished: publishedLocales.length > 0,
+            publishedLocales,
+            lastEditedAt: latestEdit,
+            completionPercentage,
+          };
+        });
     } catch (cause) {
       throw mapProjectDraftPersistenceError(cause, "read");
     }
@@ -366,6 +428,59 @@ export class SupabaseProjectDraftRepository implements ProjectDraftRepository {
     } catch (cause) {
       if (cause instanceof ProjectDraftError) throw cause;
       throw mapProjectDraftPersistenceError(cause, "save");
+    }
+  }
+
+  async saveTranslatedProjectDrafts(
+    input: SaveTranslatedProjectDraftsInput,
+  ): Promise<{ first: ProjectDraft; second: ProjectDraft }> {
+    const client = this.requireClient();
+
+    try {
+      const { error } = await client.rpc("save_translated_project_drafts", {
+        p_project_key: input.projectId,
+        p_source_locale: input.sourceLocale,
+        p_first_target_locale: input.firstTarget.locale,
+        p_first_expected_revision: input.firstTarget.expectedRevision,
+        p_first_payload: input.firstTarget.localized,
+        p_second_target_locale: input.secondTarget.locale,
+        p_second_expected_revision: input.secondTarget.expectedRevision,
+        p_second_payload: input.secondTarget.localized,
+      });
+
+      if (error) throw error;
+
+      const [first, second] = await Promise.all([
+        this.getProjectDraft(input.projectId, input.firstTarget.locale),
+        this.getProjectDraft(input.projectId, input.secondTarget.locale),
+      ]);
+
+      if (!first || !second) {
+        throw new ProjectDraftError(
+          "INVALID_RESPONSE",
+          "Translated drafts were saved but could not be read back.",
+        );
+      }
+
+      return { first, second };
+    } catch (cause) {
+      if (cause instanceof ProjectDraftError) throw cause;
+      throw mapProjectDraftPersistenceError(cause, "save");
+    }
+  }
+
+  async archiveProject(projectId: string): Promise<void> {
+    const client = this.requireClient();
+
+    try {
+      const { error } = await client.rpc("archive_project", {
+        p_project_key: projectId,
+      });
+
+      if (error) throw error;
+    } catch (cause) {
+      if (cause instanceof ProjectDraftError) throw cause;
+      throw mapProjectDraftPersistenceError(cause, "archive");
     }
   }
 }

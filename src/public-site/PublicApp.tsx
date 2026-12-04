@@ -1,9 +1,11 @@
+import type { HomepageHeroDraft } from "../domain/content/entities/HomepageHero";
 ﻿import { useEffect, useState } from "react";
 import { useLanguage } from "../app/providers/LanguageProvider";
 import { useTheme } from "../app/providers/ThemeProvider";
 import { text } from "../domain/localization/LocalizedText";
 import type { Lang } from "../domain/localization/LocalizedText";
 import type { PortfolioContent, Project } from "../domain/content/entities/PortfolioContent";
+import { CaseStudyContent } from "./components/CaseStudyContent";
 import { caseSections, ui, type UIKey } from "../locales";
 import {
   Icon,
@@ -16,6 +18,17 @@ import {
 } from "../components";
 
 
+
+function resolveHeroTarget(target: string | undefined, fallback: string): string {
+  if (!target) return fallback;
+  if (/^#[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(target)) return target;
+  if (/^\/(?!\/)[^\s]*$/.test(target)) return target;
+  if (/^https:\/\/[^\s]+$/i.test(target)) return target;
+  if (/^mailto:[^\s]+$/i.test(target)) return target;
+  if (/^tel:\+?[0-9][0-9(). -]*$/i.test(target)) return target;
+  return fallback;
+}
+
 const nav: [string, UIKey][] = [
   ["work", "navWork"],
   ["experience", "navExperience"],
@@ -23,7 +36,16 @@ const nav: [string, UIKey][] = [
   ["services", "navServices"],
 ];
 
-export default function PublicApp({ route, content }: { route: string; content: PortfolioContent }) {
+export default function PublicApp({
+  route,
+  content,
+  homepageHero,
+}: {
+  route: string;
+  content: PortfolioContent;
+  homepageHero?: HomepageHeroDraft | null;
+}) {
+  const heroContent = homepageHero?.localized;
   const { lang, setLang } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [menu, setMenu] = useState(false);
@@ -172,66 +194,55 @@ export default function PublicApp({ route, content }: { route: string; content: 
               <div className="hero-topline">
                 <span className="eyebrow">
                   <span className="tiny-square" />
-                  {text(profile.name, lang)}{" "}
-                  <span className="hero-role">/ {text(profile.title, lang)}</span>
+                  {heroContent?.fullName || text(profile.name, lang)}
+                  {(heroContent?.position || text(profile.title, lang)) && (
+                    <span className="hero-role">/ {heroContent?.position || text(profile.title, lang)}</span>
+                  )}
                 </span>
-                <span className="location">{t("location")}</span>
+                <span className="location">{heroContent?.location || t("location")}</span>
               </div>
               <div className="hero-layout">
                 <div className="hero-copy">
-                  <h1>
-                    {t("heroOne")} <em>{t("heroAccent")}</em>
-                    <br />
-                    {t("heroTwo")}
-                    <br />
-                    {t("heroThree")}
-                  </h1>
-                  <p className="hero-intro">{text(summary, lang)}</p>
+                  <h1>{heroContent?.headline || t("heroOne")}</h1>
+                  <p className="hero-intro">{heroContent?.description || text(summary, lang)}</p>
+                  {heroContent?.ability && <p className="hero-ability">{heroContent.ability}</p>}
                   <div className="hero-actions">
-                    <a href="#work" className="button button-primary">
-                      {t("explore")}
+                    <a
+                      href={resolveHeroTarget(heroContent?.primaryCtaLink, "#work")}
+                      className="button button-primary"
+                    >
+                      {heroContent?.primaryCtaLabel || t("explore")}
                       <Icon name="down" />
                     </a>
-                    <a href="#contact" className="text-button">
-                      {t("discuss")}
+                    <a
+                      href={resolveHeroTarget(heroContent?.secondaryCtaLink, "#contact")}
+                      className="text-button"
+                    >
+                      {heroContent?.secondaryCtaLabel || t("discuss")}
                       <Icon />
                     </a>
                   </div>
                 </div>
-                <div className="hero-art" aria-hidden="true">
-                  <div className="art-top">
-                    <span>AHK — DESIGN</span>
-                    <span>01 / ∞</span>
+                {homepageHero?.shared.imageUrl && (
+                  <div className="hero-art hero-art-image">
+                    <img
+                      src={homepageHero.shared.imageUrl}
+                      alt={heroContent?.headline || ""}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
                   </div>
-                  <div className="art-grid" />
-                  <div className="monogram">
-                    <span>a</span>
-                    <span>h</span>
-                    <span>k</span>
-                    <i>.</i>
-                  </div>
-                  <div className="art-orbit" />
-                  <div className="art-bottom">
-                    <span>
-                      {t("heroAccent")}
-                      <br />
-                      {t("heroThree")}
-                    </span>
-                    <Icon />
-                  </div>
-                  <div className="art-side">STRATEGY MEETS CRAFT</div>
-                </div>
+                )}
               </div>
               <div className="hero-bottom">
-                <span className="disciplines">{t("disciplines")}</span>
+                <span className="disciplines">{heroContent?.ability || t("disciplines")}</span>
                 <div className="experience-badge">
                   <strong dir="ltr">
-                    8<span>+</span>
+                    {heroContent?.experienceYears || "0"}<span>+</span>
                   </strong>
                   <span>{t("years")}</span>
                 </div>
                 <a href="#work" className="scroll-link">
-                  {t("scroll")}
+                  {heroContent?.scrollLabel || t("scroll")}
                   <Icon name="down" />
                 </a>
               </div>
@@ -356,7 +367,7 @@ export default function PublicApp({ route, content }: { route: string; content: 
                   <div className="about-monogram" aria-hidden="true">
                     ahk<span>.</span>
                   </div>
-                  <span className="location">{t("location")}</span>
+                  <span className="location">{heroContent?.location ?? t("location")}</span>
                 </div>
                 <div className="about-content reveal">
                   <h2>
@@ -364,7 +375,7 @@ export default function PublicApp({ route, content }: { route: string; content: 
                     <br />
                     <em>{t("aboutAccent")}</em>
                   </h2>
-                  <p>{text(summary, lang)}</p>
+                  <p>{heroContent?.description ?? text(summary, lang)}</p>
                   <p>{t("aboutExtra")}</p>
                   <span className="about-signature">{text(profile.name, lang)}</span>
                   <span className="small-muted">{text(profile.title, lang)}</span>
@@ -421,7 +432,7 @@ export default function PublicApp({ route, content }: { route: string; content: 
                     <h3>{t("meaningful")}</h3>
                   </div>
                   <a className="button button-primary" href={`mailto:${profile.email}`}>
-                    {t("discuss")}
+                    {heroContent?.secondaryCtaLabel ?? t("discuss")}
                     <Icon />
                   </a>
                 </div>
@@ -478,7 +489,7 @@ export default function PublicApp({ route, content }: { route: string; content: 
               </a>
             </div>
             <div className="contact-meta">
-              <span>{t("location")}</span>
+              <span>{heroContent?.location ?? t("location")}</span>
               <span className="linkedin-setting">
                 LinkedIn <span dir="ltr">@{profile.linkedinHandle}</span>
               </span>
@@ -583,7 +594,7 @@ function CaseStudy({ project, lang, content }: { project: Project; lang: Lang; c
         {caseSections.map((key, i) => {
           const custom = project.caseContent?.[i];
           const media = project.caseMedia?.[i];
-          const visualSection = [5, 6, 7].includes(i);
+          const visualSection = [5, 6, 7].includes(i) || Boolean(media);
           const known =
             i === 0
               ? text(project.category, lang)
@@ -601,7 +612,7 @@ function CaseStudy({ project, lang, content }: { project: Project; lang: Lang; c
               </div>
               <div>
                 {custom ? (
-                  <p>{text(custom, lang)}</p>
+                  <CaseStudyContent value={text(custom, lang)} />
                 ) : known ? (
                   <p>{known}</p>
                 ) : i === 9 && impact.length ? (

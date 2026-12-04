@@ -12,9 +12,13 @@ type SupabaseReadResult = {
   error: unknown | null;
 };
 
+type SupabasePortfolioQuery = PromiseLike<SupabaseReadResult> & {
+  in: (column: string, values: string[]) => SupabasePortfolioQuery;
+};
+
 type SupabasePortfolioClient = {
   from: (table: string) => {
-    select: (columns: string) => PromiseLike<SupabaseReadResult>;
+    select: (columns: string) => SupabasePortfolioQuery;
   };
 };
 
@@ -34,7 +38,17 @@ export class SupabasePortfolioRepository implements PortfolioRepository {
     try {
       result = await this.client
         .from("published_portfolio_content")
-        .select(PUBLISHED_CONTENT_COLUMNS);
+        .select(PUBLISHED_CONTENT_COLUMNS)
+        .in("entity_type", [
+          "profile",
+          "summary",
+          "project",
+          "experience",
+          "metric",
+          "capability",
+          "service",
+          "certification",
+        ]);
     } catch (cause) {
       throw new SupabasePortfolioRepositoryError(
         "SUPABASE_READ_FAILED",

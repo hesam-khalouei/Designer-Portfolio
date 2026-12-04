@@ -41,6 +41,11 @@ export interface ProjectDraftListItem {
   /** Revision of the shared und draft. */
   sharedRevision: number | null;
   hasDraft: boolean;
+  category: string | null;
+  isPublished: boolean;
+  publishedLocales: Lang[];
+  lastEditedAt: string | null;
+  completionPercentage: number;
 }
 
 export interface CreateProjectDraftInput {
@@ -49,6 +54,21 @@ export interface CreateProjectDraftInput {
   sortOrder?: number;
   shared: ProjectDraftSharedData;
   localized?: ProjectDraftLocalizedData;
+}
+
+export interface SaveTranslatedProjectDraftsInput {
+  projectId: string;
+  sourceLocale: Lang;
+  firstTarget: {
+    locale: Lang;
+    expectedRevision: number | null;
+    localized: ProjectDraftLocalizedData;
+  };
+  secondTarget: {
+    locale: Lang;
+    expectedRevision: number | null;
+    localized: ProjectDraftLocalizedData;
+  };
 }
 
 export type SaveProjectDraftInput =

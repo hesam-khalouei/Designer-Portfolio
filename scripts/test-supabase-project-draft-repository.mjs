@@ -131,6 +131,7 @@ try {
     entity_type: "project",
     entity_key: "project-alpha",
     sort_order: 10,
+    archived_at: null,
   }];
 
   const units = [
@@ -139,18 +140,21 @@ try {
       entity_id: "entity-1",
       locale_code: "und",
       draft_revision_id: "revision-und",
+      published_revision_id: null,
     },
     {
       id: "unit-en",
       entity_id: "entity-1",
       locale_code: "en",
       draft_revision_id: "revision-en",
+      published_revision_id: "revision-en",
     },
     {
       id: "unit-fa",
       entity_id: "entity-1",
       locale_code: "fa",
       draft_revision_id: "revision-fa",
+      published_revision_id: null,
     },
   ];
 
@@ -159,19 +163,36 @@ try {
       id: "revision-und",
       publication_unit_id: "unit-und",
       revision_number: 3,
-      payload: sharedPayload,
+      payload: { ...sharedPayload, image: "/project-alpha.webp" },
+      created_at: "2026-12-01T10:00:00.000Z",
     },
     {
       id: "revision-en",
       publication_unit_id: "unit-en",
       revision_number: 2,
-      payload: { category: "Design", sector: "Technology" },
+      payload: {
+        category: "Design",
+        sector: "Technology",
+        imageAlt: "Project preview",
+        caseContent: Object.fromEntries(
+          Array.from({ length: 8 }, (_, index) => [index, `Section ${index + 1}`]),
+        ),
+      },
+      created_at: "2026-12-02T10:00:00.000Z",
     },
     {
       id: "revision-fa",
       publication_unit_id: "unit-fa",
       revision_number: 1,
-      payload: { category: "طراحی", sector: "فناوری" },
+      payload: {
+        category: "طراحی",
+        sector: "فناوری",
+        imageAlt: "تصویر پروژه",
+        caseContent: Object.fromEntries(
+          Array.from({ length: 8 }, (_, index) => [index, `بخش ${index + 1}`]),
+        ),
+      },
+      created_at: "2026-12-03T10:00:00.000Z",
     },
   ];
 
@@ -196,6 +217,11 @@ try {
   assert.equal(listed[0].revision, 1);
   assert.equal(listed[0].sharedRevision, 3);
   assert.equal(listed[0].hasDraft, true);
+  assert.equal(listed[0].category, "طراحی");
+  assert.equal(listed[0].isPublished, true);
+  assert.deepEqual(listed[0].publishedLocales, ["en"]);
+  assert.equal(listed[0].lastEditedAt, "2026-12-03T10:00:00.000Z");
+  assert.equal(listed[0].completionPercentage, 100);
 
   const unitCalls = successful.calls.filter(
     (call) => call.table === "publication_units",
@@ -209,6 +235,27 @@ try {
 
   console.log("PASS lists projects with locale and shared revision metadata");
   console.log("PASS scopes publication-unit queries to project entity IDs");
+  console.log("PASS reads publication status, locales, last edit and completion");
+
+  const archived = createFakeClient({
+    entities: [{ ...entities[0], archived_at: "2026-12-03T12:00:00.000Z" }],
+    units,
+    revisions,
+  });
+  const archivedList = await new SupabaseProjectDraftRepository(
+    archived.client,
+  ).listProjectDrafts("fa");
+  assert.equal(archivedList.length, 0);
+
+  console.log("PASS excludes archived projects from the active list");
+
+  await repository.archiveProject("project-alpha");
+  assert.deepEqual(successful.rpcCalls.at(-1), {
+    name: "archive_project",
+    args: { p_project_key: "project-alpha" },
+  });
+
+  console.log("PASS archives projects through the Supabase RPC");
 
   const missing = await repository.getProjectDraft("missing-project", "en");
   assert.equal(missing, null);

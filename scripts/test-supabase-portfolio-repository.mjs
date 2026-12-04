@@ -73,7 +73,12 @@ try {
 
               if (thrown) throw thrown;
 
-              return Promise.resolve({ data, error });
+              return {
+                in(column, values) {
+                  calls[calls.length - 1].filter = { column, values };
+                  return Promise.resolve({ data, error });
+                },
+              };
             },
           };
         },
@@ -92,6 +97,10 @@ try {
     {
       table: "published_portfolio_content",
       columns,
+      filter: {
+        column: "entity_type",
+        values: ["profile", "summary", "project", "experience", "metric", "capability", "service", "certification"],
+      },
     },
   ]);
 

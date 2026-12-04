@@ -4,6 +4,7 @@ import { useLanguage } from "./app/providers/LanguageProvider";
 import type { AppDependencies } from "./app/bootstrap/createAppDependencies";
 import { text } from "./domain/localization/LocalizedText";
 import type { PortfolioContent } from "./domain/content/entities/PortfolioContent";
+import type { HomepageHeroDraft } from "./domain/content/entities/HomepageHero";
 import { ui } from "./locales";
 import AdminApp from "./admin/AdminApp";
 import { AdminAuthProvider } from "./admin/auth/AdminAuthProvider";
@@ -14,23 +15,34 @@ export default function App({ dependencies }: { dependencies: AppDependencies })
   const route = useHashRoute();
 
   return route === "#/admin" ? (
-    <AdminAuthProvider repository={dependencies.adminAuthRepository} authorizationRepository={dependencies.adminAuthorizationRepository}><AdminAuthGate><AdminApp projectDrafts={dependencies.projectDrafts} /></AdminAuthGate></AdminAuthProvider>
+    <AdminAuthProvider repository={dependencies.adminAuthRepository} authorizationRepository={dependencies.adminAuthorizationRepository}><AdminAuthGate><AdminApp projectDrafts={dependencies.projectDrafts} getPortfolioContent={dependencies.getPortfolioContent} homepageHero={dependencies.homepageHero} /></AdminAuthGate></AdminAuthProvider>
   ) : (
     <PublicRoute
       route={route}
-      getPortfolioContent={dependencies.getPortfolioContent}
-    />
+      getPortfolioContent={dependencies.getPortfolioContent} homepageHero={dependencies.homepageHero} />
   );
 }
 
 function PublicRoute({
   route,
   getPortfolioContent,
+  homepageHero,
 }: {
   route: string;
   getPortfolioContent: AppDependencies["getPortfolioContent"];
+  homepageHero: AppDependencies["homepageHero"];
 }) {
   const { lang } = useLanguage();
+  const [homepageHeroContent, setHomepageHeroContent] = useState<HomepageHeroDraft | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    homepageHero.getPublished.execute(lang)
+      .then((value) => { if (active) setHomepageHeroContent(value); })
+      .catch((error) => console.warn("Homepage Hero content unavailable; using fallback.", error));
+    return () => { active = false; };
+  }, [homepageHero, lang]);
+
 
   const [content, setContent] = useState<PortfolioContent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,7 +62,8 @@ function PublicRoute({
           setContent(result);
         }
       })
-      .catch(() => {
+      .catch((cause) => {
+        console.error("[Portfolio] Content loading failed:", cause);
         if (active) {
           setContent(null);
           setError(true);
@@ -86,5 +99,5 @@ function PublicRoute({
     );
   }
 
-  return <PublicApp route={route} content={content} />;
+  return <PublicApp route={route} content={content} homepageHero={homepageHeroContent} />;
 }

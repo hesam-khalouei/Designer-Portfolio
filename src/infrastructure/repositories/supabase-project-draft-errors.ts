@@ -1,6 +1,6 @@
 import { ProjectDraftError } from "../../application/errors/ProjectDraftError";
 
-type PersistenceOperation = "read" | "create" | "save";
+type PersistenceOperation = "read" | "create" | "save" | "archive" | "publish";
 
 export function mapProjectDraftPersistenceError(
   cause: unknown,
@@ -43,10 +43,26 @@ export function mapProjectDraftPersistenceError(
   }
 
   if (
-    message.includes("NOT_FOUND") ||
-    message.includes("SHARED_DRAFT_NOT_FOUND") ||
-    code === "P0002"
+    message.includes("INCOMPLETE_LOCALE_DRAFTS") ||
+    message.includes("NO_PUBLISHABLE_DRAFTS") ||
+    message.includes("PROJECT_ARCHIVED")
   ) {
+    return new ProjectDraftError(
+      "INVALID_INPUT",
+      "All three locale drafts must be saved before publishing.",
+      cause,
+    );
+  }
+
+  if (message.includes("SHARED_DRAFT_NOT_FOUND")) {
+    return new ProjectDraftError(
+      "INVALID_INPUT",
+      "Save shared project information before translating.",
+      cause,
+    );
+  }
+
+  if (message.includes("NOT_FOUND") || code === "P0002") {
     return new ProjectDraftError(
       "NOT_FOUND",
       "The requested project or shared draft was not found.",
