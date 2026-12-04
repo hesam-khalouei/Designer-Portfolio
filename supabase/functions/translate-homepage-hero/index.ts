@@ -146,7 +146,14 @@ Deno.serve(async (request) => {
       },
     );
 
-    if (!aiResponse.ok) return response({ error: "TRANSLATION_PROVIDER_FAILED" }, 502);
+    if (!aiResponse.ok) {
+      const providerError = (await aiResponse.text()).replaceAll(geminiApiKey, "[REDACTED]");
+      console.error("Gemini translation provider failed", {
+        status: aiResponse.status,
+        body: providerError.slice(0, 2000),
+      });
+      return response({ error: "TRANSLATION_PROVIDER_FAILED" }, 502);
+    }
 
     const aiData = await aiResponse.json();
     const content = aiData?.candidates?.[0]?.content?.parts
