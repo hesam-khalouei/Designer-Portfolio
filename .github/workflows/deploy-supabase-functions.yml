@@ -23,11 +23,11 @@ jobs:
           version: latest
 
       - name: Deploy project translation
-        run: supabase functions deploy translate-project-content --project-ref zteuebpusjkolgnikhom
+        run: supabase functions deploy translate-project-content --remote=zteuebpusjkolgnikhom --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
 
       - name: Deploy homepage hero translation
-        run: supabase functions deploy translate-homepage-hero --project-ref zteuebpusjkolgnikhom
+        run: supabase functions deploy translate-homepage-hero --remote=zteuebpusjkolgnikhom --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
